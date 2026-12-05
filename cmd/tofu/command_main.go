@@ -21,6 +21,7 @@ import (
 	"github.com/opentofu/opentofu/internal/command/views"
 	"github.com/opentofu/opentofu/internal/command/workdir"
 	"github.com/opentofu/opentofu/internal/didyoumean"
+	"github.com/opentofu/opentofu/internal/gcloudauth"
 	"github.com/opentofu/opentofu/internal/getmodules"
 	"github.com/opentofu/opentofu/internal/getproviders"
 	"github.com/opentofu/opentofu/internal/tfdiags"
@@ -83,6 +84,15 @@ func commandMain(
 		return 1
 	}
 	args = append([]string{os.Args[0]}, args...)
+
+	// TOFU_GCLOUD_AUTH=1 (this fork): give providers, which inherit this
+	// process's environment, a token for the active gcloud configuration.
+	if gcloudauth.StartsProviders(subcommand, args) {
+		if err := gcloudauth.ExportForProviders(ctx); err != nil {
+			rv.Error(err.Error())
+			return 1
+		}
+	}
 
 	// In practice, this is only ever called once, though we could wrap it in a sync.Once if we want to be safer.
 	meta := func() (command.Meta, int) {

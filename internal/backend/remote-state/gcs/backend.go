@@ -17,6 +17,7 @@ import (
 	"cloud.google.com/go/storage"
 	"github.com/opentofu/opentofu/internal/backend"
 	"github.com/opentofu/opentofu/internal/encryption"
+	"github.com/opentofu/opentofu/internal/gcloudauth"
 	"github.com/opentofu/opentofu/internal/httpclient"
 	"github.com/opentofu/opentofu/internal/legacy/helper/schema"
 	"github.com/opentofu/opentofu/version"
@@ -149,20 +150,7 @@ func (b *Backend) configure(ctx context.Context) error {
 	var credOptions []option.ClientOption
 
 	// Add credential source
-	var creds string
-	var tokenSource oauth2.TokenSource
-
-	if v, ok := data.GetOk("access_token"); ok {
-		tokenSource = oauth2.StaticTokenSource(&oauth2.Token{
-			AccessToken: v.(string),
-		})
-	} else if v, ok := data.GetOk("credentials"); ok {
-		creds = v.(string)
-	} else if v := os.Getenv("GOOGLE_BACKEND_CREDENTIALS"); v != "" {
-		creds = v
-	} else {
-		creds = os.Getenv("GOOGLE_CREDENTIALS")
-	}
+	tokenSource, creds := chooseCredentials(data)
 
 	if tokenSource != nil {
 		credOptions = append(credOptions, option.WithTokenSource(tokenSource))
@@ -263,4 +251,33 @@ func (b *Backend) configure(ctx context.Context) error {
 	}
 
 	return nil
+}
+
+// chooseCredentials picks the backend's credentials: an access token, else a
+// credentials file or JSON, else (both empty) application-default credentials.
+func chooseCredentials(data *schema.ResourceData) (oauth2.TokenSource, string) {
+	var creds string
+	var tokenSource oauth2.TokenSource
+
+	// A GOOGLE_OAUTH_ACCESS_TOKEN that gcloudauth exported for the providers
+	// is not the user's: skip it, so the refreshing source below is used.
+	if v, ok := data.GetOk("access_token"); ok && !gcloudauth.IsExported(v.(string)) {
+		tokenSource = oauth2.StaticTokenSource(&oauth2.Token{
+			AccessToken: v.(string),
+		})
+	} else if v, ok := data.GetOk("credentials"); ok {
+		creds = v.(string)
+	} else if v := os.Getenv("GOOGLE_BACKEND_CREDENTIALS"); v != "" {
+		creds = v
+	} else {
+		creds = os.Getenv("GOOGLE_CREDENTIALS")
+	}
+
+	// TOFU_GCLOUD_AUTH=1, and nothing explicit: the active gcloud
+	// configuration's account, refreshing, in place of application-default
+	// credentials. Impersonation still wraps it.
+	if tokenSource == nil && creds == "" && gcloudauth.Enabled() {
+		tokenSource = gcloudauth.TokenSource()
+	}
+	return tokenSource, creds
 }

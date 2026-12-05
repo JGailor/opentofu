@@ -7,6 +7,23 @@
 
 OpenTofu is an OSS tool for building, changing, and versioning infrastructure safely and efficiently. OpenTofu can manage existing and popular service providers as well as custom in-house solutions.
 
+## This fork: use the active gcloud configuration's credentials
+
+With `TOFU_GCLOUD_AUTH=1`, this fork authenticates to Google Cloud as the account the active gcloud configuration is logged in as, so a folder needs no separate `gcloud auth application-default login`. "Active" is whatever gcloud uses: `CLOUDSDK_ACTIVE_CONFIG_NAME` when it is set (for example by direnv), else gcloud's own active configuration. Without the variable, nothing changes.
+
+```sh
+# .envrc
+export CLOUDSDK_ACTIVE_CONFIG_NAME=vento-staging
+export TOFU_GCLOUD_AUTH=1
+# and remove GOOGLE_APPLICATION_CREDENTIALS
+```
+
+- **The gcs backend** uses a token from `gcloud config config-helper` and refreshes it, so a long lock or apply doesn't expire. An explicit `access_token`, `credentials`, `GOOGLE_BACKEND_CREDENTIALS` or `GOOGLE_CREDENTIALS` still wins, and `impersonate_service_account` still works on top of it.
+- **Providers** (hashicorp/google and the rest) are separate programs, so they get the token through `GOOGLE_OAUTH_ACCESS_TOKEN`. Before `init`, `plan`, `apply`, `destroy`, `import`, `refresh`, `console`, `output`, `show`, `test` and `state` commands, tofu sets it to a token with at least 55 minutes left. If `GOOGLE_OAUTH_ACCESS_TOKEN` is already set, it is left alone. **The providers can't refresh this token, so a single run longer than about 55 minutes fails with 401 errors.** A warning is logged 10 minutes before it expires.
+- **Remove `GOOGLE_APPLICATION_CREDENTIALS`** from the folder's environment. The provider would ignore it, because the token comes first, but it makes it unclear which identity is applying.
+- If gcloud isn't logged in, those commands stop with an error that names the configuration and says to run `gcloud auth login`. gcloud is found on `PATH`, or at `TOFU_GCLOUD_PATH`. The token is never logged.
+- Some Google APIs (Billing Budgets, for one) refuse user credentials without a quota project. If you see a 403 about the quota project, set `user_project_override = true` and `billing_project` on the google provider.
+
 ## Getting help and contributing
 
 - Have a question?
