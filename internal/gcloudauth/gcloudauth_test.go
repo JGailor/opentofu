@@ -37,6 +37,10 @@ case "$FAKE_GCLOUD_MODE" in
   fail)
     echo "ERROR: (gcloud.config.config-helper) Reauthentication failed. cannot prompt during non-interactive execution." >&2
     exit 1 ;;
+  tokenthenfail)
+    printf '{"credential":{"access_token":"%s"}}\n' "$FAKE_GCLOUD_TOKEN"
+    echo "ERROR: something after the token" >&2
+    exit 1 ;;
 esac
 `
 	if err := os.WriteFile(filepath.Join(dir, "gcloud"), []byte(script), 0o755); err != nil {
@@ -124,6 +128,12 @@ func TestTokenSourceErrors(t *testing.T) {
 		fakeGcloud(t, "fail", time.Now().Add(time.Hour))
 		_, err := TokenSource().Token()
 		wantErr(t, err, `gcloud configuration "vento-staging"`, "gcloud auth login", "Reauthentication failed")
+	})
+	t.Run("non-zero exit after printing a token", func(t *testing.T) {
+		// wantErr also checks the error does not contain the token.
+		fakeGcloud(t, "tokenthenfail", time.Now().Add(time.Hour))
+		_, err := TokenSource().Token()
+		wantErr(t, err, "gcloud auth login", "something after the token")
 	})
 	t.Run("no token in the output", func(t *testing.T) {
 		fakeGcloud(t, "notoken", time.Now().Add(time.Hour))
