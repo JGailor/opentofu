@@ -257,3 +257,19 @@ func unsetEnv(t *testing.T, key string) {
 		t.Fatal(err)
 	}
 }
+
+func TestStartsProviders(t *testing.T) {
+	for _, sub := range []string{"init", "plan", "apply", "destroy", "import", "refresh", "console", "output", "show", "test", "state list", "state mv"} {
+		if !StartsProviders(sub, []string{"tofu", sub}) {
+			t.Errorf("%q should start providers", sub)
+		}
+	}
+	for _, sub := range []string{"", "version", "fmt", "validate", "workspace list", "providers lock", "login"} {
+		if StartsProviders(sub, []string{"tofu", sub}) {
+			t.Errorf("%q should not start providers", sub)
+		}
+	}
+	if StartsProviders("plan", []string{"tofu", "plan", "-help"}) {
+		t.Error("plan -help should not call gcloud")
+	}
+}

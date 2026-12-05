@@ -196,3 +196,24 @@ func IsExported(token string) bool {
 	defer exportMu.Unlock()
 	return exported != "" && token == exported
 }
+
+// providerCommands are the commands that start provider plugins, and so need
+// the providers' token. Others (version, fmt, validate, ...) never call gcloud.
+var providerCommands = map[string]bool{
+	"init": true, "plan": true, "apply": true, "destroy": true, "import": true,
+	"refresh": true, "console": true, "output": true, "show": true, "test": true,
+}
+
+// StartsProviders reports whether the subcommand, as cmd/tofu detects it
+// ("plan", "state mv", ...), starts providers. A request for help does not.
+func StartsProviders(subcommand string, args []string) bool {
+	for _, a := range args {
+		if a == "-help" || a == "--help" || a == "-h" {
+			return false
+		}
+	}
+	if strings.HasPrefix(subcommand, "state ") {
+		return true
+	}
+	return providerCommands[subcommand]
+}
